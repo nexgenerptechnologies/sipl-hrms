@@ -6,12 +6,32 @@ def after_install():
     setup_leave_types()
     clean_department_names()
     setup_property_setters()
+    setup_reports()
 
 def after_migrate():
     setup_custom_fields()
     setup_leave_types()
     clean_department_names()
     setup_property_setters()
+    setup_reports()
+
+def setup_reports():
+    if not frappe.db.exists("Report", "SIPL Monthly Salary Muster Roll"):
+        frappe.flags.in_migrate = True
+        r = frappe.new_doc("Report")
+        r.report_name = "SIPL Monthly Salary Muster Roll"
+        r.ref_doctype = "Salary Slip"
+        r.report_type = "Script Report"
+        r.is_standard = "Yes"
+        r.module = "SIPL HRMS"
+        r.append("roles", {"role": "System Manager"})
+        r.append("roles", {"role": "HR Manager"})
+        r.append("roles", {"role": "HR User"})
+        r.append("roles", {"role": "Accounts Manager"})
+        r.append("roles", {"role": "Accounts User"})
+        r.insert(ignore_permissions=True)
+        frappe.flags.in_migrate = False
+        frappe.db.commit()
 
 def clean_department_names():
     # If 'ERP - SIPL' exists, rename cleanly to 'ERP'
