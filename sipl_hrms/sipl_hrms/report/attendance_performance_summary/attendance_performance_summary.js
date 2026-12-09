@@ -34,6 +34,28 @@ frappe.query_reports["Attendance Performance Summary"] = {
             "options": "Employee"
         }
     ],
+    "onload": function(report) {
+        const is_privileged = frappe.user_roles.includes("HR Manager") ||
+                              frappe.user_roles.includes("Director") ||
+                              frappe.user_roles.includes("System Manager");
+        if (!is_privileged) {
+            const dept_filter = report.get_filter("department");
+            if (dept_filter) {
+                dept_filter.toggle(false);
+            }
+            frappe.db.get_value("Employee", { user_id: frappe.session.user, status: "Active" }, "name", function(r) {
+                if (r && r.name) {
+                    const emp_filter = report.get_filter("employee");
+                    if (emp_filter) {
+                        emp_filter.set_value(r.name);
+                        emp_filter.df.read_only = 1;
+                        emp_filter.refresh();
+                    }
+                    report.refresh();
+                }
+            });
+        }
+    },
     "formatter": function(value, row, column, data, default_formatter) {
         value = default_formatter(value, row, column, data);
         if (!data) return value;

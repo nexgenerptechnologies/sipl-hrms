@@ -22,7 +22,13 @@
       "role": "HR Manager"
     },
     {
-      "role": "HR User"
+      "role": "Director"
+    },
+    {
+      "role": "Employee"
+    },
+    {
+      "role": "Employee Self Service"
     }
   ]
 }

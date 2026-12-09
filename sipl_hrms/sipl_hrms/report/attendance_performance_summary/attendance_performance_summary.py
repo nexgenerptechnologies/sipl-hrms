@@ -75,11 +75,22 @@ def execute(filters=None):
             holiday_map[str(scan_d)] = "W/O"
         scan_d = getdate(add_days(scan_d, 1))
 
+    # Role-based access check: only HR Manager, Director, and System Manager see all employees
+    user_roles = set(frappe.get_roles(frappe.session.user))
+    is_privileged = bool(user_roles & {"HR Manager", "Director", "System Manager"})
+
     # Fetch active employees
     emp_filters = {"status": "Active"}
     if company: emp_filters["company"] = company
-    if filters.get("department"): emp_filters["department"] = filters.get("department")
-    if filters.get("employee"): emp_filters["name"] = filters.get("employee")
+
+    if is_privileged:
+        if filters.get("department"): emp_filters["department"] = filters.get("department")
+        if filters.get("employee"): emp_filters["name"] = filters.get("employee")
+    else:
+        user_emp = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+        if not user_emp:
+            return columns, []
+        emp_filters["name"] = user_emp
 
     employees = frappe.get_all(
         "Employee",
@@ -107,7 +118,10 @@ def execute(filters=None):
         "docstatus": ["!=", 2]
     }
     if company: att_filters["company"] = company
-    if filters.get("employee"): att_filters["employee"] = filters.get("employee")
+    if not is_privileged:
+        att_filters["employee"] = emp_filters["name"]
+    elif filters.get("employee"):
+        att_filters["employee"] = filters.get("employee")
 
     attendances = frappe.get_all("Attendance", filters=att_filters, fields=[
         "employee", "attendance_date", "status", "leave_type", "in_time", "out_time", 

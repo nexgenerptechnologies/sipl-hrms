@@ -58,11 +58,21 @@ def execute(filters=None):
     else:
         max_day_to_count = 0
 
+    # Role-based access check: only HR Manager, Director, and System Manager see all employees
+    user_roles = set(frappe.get_roles(frappe.session.user))
+    is_privileged = bool(user_roles & {"HR Manager", "Director", "System Manager"})
+
     # Fetch active employees
     emp_filters = {"status": "Active"}
     if company: emp_filters["company"] = company
-    if filters.get("department"): emp_filters["department"] = filters.get("department")
-    if filters.get("branch"): emp_filters["branch"] = filters.get("branch")
+    if is_privileged:
+        if filters.get("department"): emp_filters["department"] = filters.get("department")
+        if filters.get("branch"): emp_filters["branch"] = filters.get("branch")
+    else:
+        user_emp = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
+        if not user_emp:
+            return columns, []
+        emp_filters["name"] = user_emp
 
     employees = frappe.get_all(
         "Employee",
