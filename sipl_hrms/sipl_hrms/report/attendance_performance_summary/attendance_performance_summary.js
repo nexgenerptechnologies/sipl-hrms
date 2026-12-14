@@ -60,7 +60,18 @@ frappe.query_reports["Attendance Performance Summary"] = {
         value = default_formatter(value, row, column, data);
         if (!data) return value;
 
-        if (data.metric === "Status") {
+        if (data.metric === "in" || data.metric === "out") {
+            const meta = data._meta && data._meta[column.fieldname];
+            if (meta && value) {
+                const is_web = (meta.src === "W");
+                const addr = meta.addr || "";
+                const pin = meta.outside ? ' <span title="Outside Company">📍</span>' : "";
+                const badge = is_web ? ' <sup style="font-size:9px; color:#7b1fa2; font-weight:bold;">W</sup>' : "";
+                const color_style = is_web ? "color: #7b1fa2; font-weight: 600;" : "";
+                const title_attr = addr ? `${is_web ? "Web Punch" : "Biometric"} | ${frappe.utils.escape_html(addr)}` : (is_web ? "Web Punch" : "Biometric");
+                value = `<span style="${color_style}" title="${title_attr}">${value}${badge}${pin}</span>`;
+            }
+        } else if (data.metric === "Status") {
             if (value === "P") {
                 value = `<span style="color: #2e7d32; font-weight: bold;">P</span>`;
             } else if (value === "PWO") {
@@ -75,7 +86,7 @@ frappe.query_reports["Attendance Performance Summary"] = {
                 value = `<span style="color: #1565c0; font-weight: bold;">W/O</span>`;
             } else if (value === "H/D") {
                 value = `<span style="color: #00838f; font-weight: bold;">H/D</span>`;
-            } else if (["CL", "SL", "EL", "CO", "L", "C", "S", "E", "O"].includes(value)) {
+            } else if (["CL", "SL", "EL", "CO", "LWP", "LWP(H)", "L", "C", "S", "E", "O"].includes(value)) {
                 value = `<span style="color: #d84315; font-weight: 600;">${value}</span>`;
             }
         } else if (data.metric === "Late Coming" || data.metric === "Gate Pass") {

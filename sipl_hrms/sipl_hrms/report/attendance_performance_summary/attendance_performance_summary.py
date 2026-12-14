@@ -134,18 +134,49 @@ def execute(filters=None):
         key = (a.employee, str(a.attendance_date))
         att_map[key] = a
 
-    # Fetch approved leave applications (Item: CL, SL, EL, C/OFF applied/approved)
+    # Fetch approved leave applications (CL, SL, EL, C/OFF, LWP)
     leave_applications = frappe.get_all(
         "Leave Application",
         filters={
             "employee": ["in", emp_ids],
-            "docstatus": ["!=", 2],
-            "status": ["in", ["Approved", "Open"]],
+            "docstatus": 1,
+            "status": "Approved",
             "to_date": [">=", add_days(from_date, -15)],
             "from_date": ["<=", add_days(to_date, 15)]
         },
         fields=["employee", "leave_type", "from_date", "to_date", "half_day", "half_day_date"]
     )
+
+    # Fetch Employee Checkins for Punch Source (Biometric vs Web) and Location (Address)
+    checkin_map = {}
+    if emp_ids:
+        checkins = frappe.get_all(
+            "Employee Checkin",
+            filters={
+                "employee": ["in", emp_ids],
+                "time": ["between", [f"{from_date} 00:00:00", f"{to_date} 23:59:59"]],
+                "docstatus": ["<", 2]
+            },
+            fields=["employee", "time", "device_id", "owner", "custom_address", "latitude", "longitude"],
+            order_by="time asc"
+        )
+        for ck in checkins:
+            ck_date = str(ck.time)[:10]
+            checkin_map.setdefault((ck.employee, ck_date), []).append(ck)
+
+    def is_outside_company(addr, lat, lon):
+        try:
+            f_lat = float(lat or 0.0)
+            f_lon = float(lon or 0.0)
+            if f_lat and f_lon:
+                return abs(f_lat - 28.4788) >= 0.02 or abs(f_lon - 76.9882) >= 0.02
+        except Exception:
+            pass
+        if addr:
+            low = addr.lower()
+            if "gurgaon" not in low and "gurugram" not in low and "122006" not in low:
+                return True
+        return False
 
     def find_working_days_around(target_date, h_map):
         prev_d = getdate(add_days(target_date, -1))
@@ -191,8 +222,8 @@ def execute(filters=None):
         is_ot_applicable = (emp.get("custom_overtime_applicable") == "OT Applicable")
 
         # 9 Metric rows per employee
-        row_in = {"employee": emp_id, "employee_number": emp_num, "employee_name": emp_name, "metric": "in"}
-        row_out = {"employee": "", "employee_number": "", "employee_name": "", "metric": "out"}
+        row_in = {"employee": emp_id, "employee_number": emp_num, "employee_name": emp_name, "metric": "in", "_meta": {}}
+        row_out = {"employee": "", "employee_number": "", "employee_name": "", "metric": "out", "_meta": {}}
         row_status = {"employee": "", "employee_number": "", "employee_name": "", "metric": "Status"}
         row_thrs = {"employee": "", "employee_number": "", "employee_name": "", "metric": "T Hrs."}
         row_late = {"employee": "", "employee_number": "", "employee_name": "", "metric": "Late Coming"}
@@ -257,13 +288,38 @@ def execute(filters=None):
             if has_out:
                 out_val = str(rec.out_time)[11:16]
 
+            # Punch source (Biometric vs Web) and Location metadata for HR Manager / Director
+            if is_privileged:
+                day_cks = checkin_map.get((emp_id, d_str), [])
+                if day_cks:
+                    first_ck = day_cks[0]
+                    in_bio = bool(first_ck.device_id or first_ck.owner == "Guest")
+                    in_addr = first_ck.custom_address or ""
+                    in_out_flag = is_outside_company(in_addr, first_ck.latitude, first_ck.longitude)
+                    if has_in:
+                        row_in["_meta"][d_str] = {
+                            "src": "B" if in_bio else "W",
+                            "addr": in_addr,
+                            "outside": in_out_flag
+                        }
+                    if len(day_cks) > 1 and has_out:
+                        last_ck = day_cks[-1]
+                        out_bio = bool(last_ck.device_id or last_ck.owner == "Guest")
+                        out_addr = last_ck.custom_address or ""
+                        out_out_flag = is_outside_company(out_addr, last_ck.latitude, last_ck.longitude)
+                        row_out["_meta"][d_str] = {
+                            "src": "B" if out_bio else "W",
+                            "addr": out_addr,
+                            "outside": out_out_flag
+                        }
+
             # -------------------------------------------------------------
             # 1. LEAVE CHECK (HR directly marked in Attendance OR Approved Leave Application)
             # -------------------------------------------------------------
             leave_type_str = ""
             is_half_day_leave = False
 
-            if rec and (rec.status in ["On Leave", "Half Day"] or rec.leave_type):
+            if rec and rec.leave_type:
                 leave_type_str = (rec.leave_type or "").upper()
                 is_half_day_leave = (rec.status == "Half Day")
             elif la_rec:
@@ -283,6 +339,8 @@ def execute(filters=None):
                 elif "COMPENSATORY" in leave_type_str or "CO" in leave_type_str or "C-OFF" in leave_type_str or "CPL" in leave_type_str:
                     coff_count += (0.5 if is_half_day_leave else 1.0)
                     st_val = ("O" if is_half_day_leave else "CO")
+                elif "WITHOUT PAY" in leave_type_str or "LWP" in leave_type_str:
+                    st_val = ("LWP(H)" if is_half_day_leave else "LWP")
                 else:
                     st_val = "L"
 
@@ -437,7 +495,14 @@ def execute(filters=None):
                         # Check early departure before shift end
                         if out_val and out_val < shift_end_str and wh < 8.5:
                             if st_val == "P":
-                                if gate_pass_used < 2:
+                                if wh < 7.0:
+                                    # Left >2 hours early (e.g. 4.8 hrs): Half Day, do not consume Gate Pass
+                                    st_val = "P/A"
+                                    p_count -= 0.5
+                                elif gp_val == "1":
+                                    # Already used 1 Gate Pass for morning late arrival & worked >= 7.0 hrs: don't double-count
+                                    pass
+                                elif gate_pass_used < 2:
                                     gate_pass_used += 1
                                     gp_val = "1"
                                     tot_gp_count += 1
