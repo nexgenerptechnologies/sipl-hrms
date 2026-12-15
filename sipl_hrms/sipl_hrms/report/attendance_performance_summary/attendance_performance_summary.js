@@ -65,11 +65,17 @@ frappe.query_reports["Attendance Performance Summary"] = {
             if (meta && value) {
                 const is_web = (meta.src === "W");
                 const addr = meta.addr || "";
-                const pin = meta.outside ? ' <span title="Outside Company">📍</span>' : "";
+                const has_coords = (meta.lat && meta.lon);
+                const maps_url = has_coords ? `https://www.google.com/maps?q=${meta.lat},${meta.lon}` : "";
+                const pin = meta.outside
+                    ? (maps_url
+                        ? ` <a href="${maps_url}" target="_blank" title="Click to open exact location in Google Maps: ${frappe.utils.escape_html(addr)}" style="text-decoration:none;">📍</a>`
+                        : ' <span title="Outside Company">📍</span>')
+                    : "";
                 const badge = is_web ? ' <sup style="font-size:9px; color:#7b1fa2; font-weight:bold;">W</sup>' : "";
                 const color_style = is_web ? "color: #7b1fa2; font-weight: 600;" : "";
                 const title_attr = addr ? `${is_web ? "Web Punch" : "Biometric"} | ${frappe.utils.escape_html(addr)}` : (is_web ? "Web Punch" : "Biometric");
-                value = `<span style="${color_style}" title="${title_attr}">${value}${badge}${pin}</span>`;
+                value = `<span style="${color_style}" title="${title_attr}">${value}${badge}</span>${pin}`;
             }
         } else if (data.metric === "Status") {
             if (value === "P") {

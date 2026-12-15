@@ -300,7 +300,9 @@ def execute(filters=None):
                         row_in["_meta"][d_str] = {
                             "src": "B" if in_bio else "W",
                             "addr": in_addr,
-                            "outside": in_out_flag
+                            "outside": in_out_flag,
+                            "lat": first_ck.latitude,
+                            "lon": first_ck.longitude
                         }
                     if len(day_cks) > 1 and has_out:
                         last_ck = day_cks[-1]
@@ -310,7 +312,9 @@ def execute(filters=None):
                         row_out["_meta"][d_str] = {
                             "src": "B" if out_bio else "W",
                             "addr": out_addr,
-                            "outside": out_out_flag
+                            "outside": out_out_flag,
+                            "lat": last_ck.latitude,
+                            "lon": last_ck.longitude
                         }
 
             # -------------------------------------------------------------
