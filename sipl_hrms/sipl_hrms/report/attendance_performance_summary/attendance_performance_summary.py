@@ -124,7 +124,7 @@ def execute(filters=None):
         att_filters["employee"] = filters.get("employee")
 
     attendances = frappe.get_all("Attendance", filters=att_filters, fields=[
-        "employee", "attendance_date", "status", "leave_type", "in_time", "out_time", 
+        "employee", "attendance_date", "status", "leave_type", "custom_half_day_session", "in_time", "out_time", 
         "working_hours", "custom_overtime_hours", "custom_late_stay_hours", 
         "custom_gate_pass_linked", "late_entry", "shift"
     ])
@@ -144,7 +144,7 @@ def execute(filters=None):
             "to_date": [">=", add_days(from_date, -15)],
             "from_date": ["<=", add_days(to_date, 15)]
         },
-        fields=["employee", "leave_type", "from_date", "to_date", "half_day", "half_day_date"]
+        fields=["employee", "leave_type", "from_date", "to_date", "half_day", "half_day_date", "custom_half_day_session"]
     )
 
     # Fetch Employee Checkins for Punch Source (Biometric vs Web) and Location (Address)
@@ -318,29 +318,39 @@ def execute(filters=None):
             # -------------------------------------------------------------
             leave_type_str = ""
             is_half_day_leave = False
+            half_day_session = ""
 
             if rec and rec.leave_type:
                 leave_type_str = (rec.leave_type or "").upper()
                 is_half_day_leave = (rec.status == "Half Day")
+                half_day_session = rec.get("custom_half_day_session") or ""
             elif la_rec:
                 leave_type_str = (la_rec.leave_type or "").upper()
                 is_half_day_leave = bool(la_rec.half_day and (not la_rec.half_day_date or getdate(la_rec.half_day_date) == d))
+                half_day_session = la_rec.get("custom_half_day_session") or ""
+
+            if not half_day_session and is_half_day_leave and la_rec:
+                half_day_session = la_rec.get("custom_half_day_session") or ""
+
+            session_suffix = ""
+            if is_half_day_leave and half_day_session:
+                session_suffix = " (1st)" if "First" in half_day_session else (" (2nd)" if "Second" in half_day_session else "")
 
             if leave_type_str:
                 if "CASUAL" in leave_type_str or "CL" in leave_type_str:
                     cl_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = ("C" if is_half_day_leave else "CL")
+                    st_val = (f"C{session_suffix}" if is_half_day_leave else "CL")
                 elif "SICK" in leave_type_str or "SL" in leave_type_str:
                     sl_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = ("S" if is_half_day_leave else "SL")
+                    st_val = (f"S{session_suffix}" if is_half_day_leave else "SL")
                 elif "EARNED" in leave_type_str or "PRIVILEGE" in leave_type_str or "EL" in leave_type_str:
                     el_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = ("E" if is_half_day_leave else "EL")
+                    st_val = (f"E{session_suffix}" if is_half_day_leave else "EL")
                 elif "COMPENSATORY" in leave_type_str or "CO" in leave_type_str or "C-OFF" in leave_type_str or "CPL" in leave_type_str:
                     coff_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = ("O" if is_half_day_leave else "CO")
+                    st_val = (f"O{session_suffix}" if is_half_day_leave else "CO")
                 elif "WITHOUT PAY" in leave_type_str or "LWP" in leave_type_str:
-                    st_val = ("LWP(H)" if is_half_day_leave else "LWP")
+                    st_val = (f"LWP{session_suffix or '(H)'}" if is_half_day_leave else "LWP")
                 else:
                     st_val = "L"
 
