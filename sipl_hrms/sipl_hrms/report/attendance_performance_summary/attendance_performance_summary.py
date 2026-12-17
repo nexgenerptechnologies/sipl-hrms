@@ -336,25 +336,31 @@ def execute(filters=None):
             if not half_day_session and is_half_day_leave and la_rec:
                 half_day_session = la_rec.get("custom_half_day_session") or ""
 
-            session_suffix = ""
-            if is_half_day_leave and half_day_session:
-                session_suffix = " (1st)" if "First" in half_day_session else (" (2nd)" if "Second" in half_day_session else "")
+            is_first_half = bool(is_half_day_leave and half_day_session and "First" in half_day_session)
+            is_second_half = bool(is_half_day_leave and half_day_session and "Second" in half_day_session)
+
+            def fmt_half(code, fallback):
+                if is_first_half:
+                    return f"{code}/P"
+                if is_second_half:
+                    return f"P/{code}"
+                return fallback
 
             if leave_type_str:
                 if "CASUAL" in leave_type_str or "CL" in leave_type_str:
                     cl_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = (f"C{session_suffix}" if is_half_day_leave else "CL")
+                    st_val = (fmt_half("CL", "C") if is_half_day_leave else "CL")
                 elif "SICK" in leave_type_str or "SL" in leave_type_str:
                     sl_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = (f"S{session_suffix}" if is_half_day_leave else "SL")
+                    st_val = (fmt_half("SL", "S") if is_half_day_leave else "SL")
                 elif "EARNED" in leave_type_str or "PRIVILEGE" in leave_type_str or "EL" in leave_type_str:
                     el_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = (f"E{session_suffix}" if is_half_day_leave else "EL")
+                    st_val = (fmt_half("EL", "E") if is_half_day_leave else "EL")
                 elif "COMPENSATORY" in leave_type_str or "CO" in leave_type_str or "C-OFF" in leave_type_str or "CPL" in leave_type_str:
                     coff_count += (0.5 if is_half_day_leave else 1.0)
-                    st_val = (f"O{session_suffix}" if is_half_day_leave else "CO")
+                    st_val = (fmt_half("CO", "O") if is_half_day_leave else "CO")
                 elif "WITHOUT PAY" in leave_type_str or "LWP" in leave_type_str:
-                    st_val = (f"LWP{session_suffix or '(H)'}" if is_half_day_leave else "LWP")
+                    st_val = (fmt_half("LWP", "LWP(H)") if is_half_day_leave else "LWP")
                 else:
                     st_val = "L"
 

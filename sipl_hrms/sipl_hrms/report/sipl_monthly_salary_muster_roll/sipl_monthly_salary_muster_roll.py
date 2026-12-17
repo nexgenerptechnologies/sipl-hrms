@@ -72,6 +72,28 @@ def execute(filters=None):
         if ssa.employee not in ssa_map:
             ssa_map[ssa.employee] = ssa
 
+    # 2b. Fetch Additional Salary deductions (Salary Advance, Mediclaim, TDS) for the month
+    add_sal_records = frappe.get_all(
+        "Additional Salary",
+        filters={
+            "employee": ["in", emp_ids],
+            "docstatus": 1,
+            "payroll_date": ["between", [from_date, to_date]],
+            "type": "Deduction"
+        },
+        fields=["employee", "salary_component", "amount"]
+    )
+    add_ded_map = {}
+    for ad in add_sal_records:
+        comp = (ad.salary_component or "").upper()
+        entry = add_ded_map.setdefault(ad.employee, {"advance": 0.0, "tds": 0.0, "med_ins": 0.0})
+        if "ADVANCE" in comp:
+            entry["advance"] += flt(ad.amount)
+        elif "TDS" in comp or "TAX" in comp:
+            entry["tds"] += flt(ad.amount)
+        elif "MEDICLAIM" in comp or "MEDICAL INSURANCE" in comp:
+            entry["med_ins"] += flt(ad.amount)
+
     # 3. Fetch attendance, approved leaves, shifts, and holidays (aligned with Attendance Performance Summary)
     today_d = getdate()
     if year == today_d.year and month == today_d.month:
@@ -309,30 +331,19 @@ def execute(filters=None):
         earned_total = earned_basic + earned_hra + earned_misc + earned_spl + earned_meal + earned_ca + earned_medical + earned_bonus
 
         # Statutory Deductions
-        # 1. PF (Employee 12%, Employer 13% = 12% EPF + 1% Admin/EDLI)
+        # 1. PF (Employee 12%, Employer 12% + 1% Admin/EDLI; Basic capped at ₹25,000)
         is_pf = bool(ssa.custom_pf_applicable)
         if is_pf and earned_basic > 0:
-            if rate_basic > 15000 and ssa.custom_bonus > 0 and rate_basic in [40000, 37000, 33000, 60416]:
-                # High earner voluntary fixed / capped PF (e.g. Nikhil ₹3000, Saurabh ₹3000, Manish ₹3960)
-                ee_pf = round(min(earned_basic * 0.12, 3000.0 * ratio), 2)
-                er_pf = ee_pf
-                er_epf_admin = round(ee_pf * (1.0 / 12.0), 2)
-            elif rate_basic > 15000 and rate_basic in [16800, 15225, 16011]:
-                # Capped at ₹15,000 ceiling: EE = ₹1800, ER = ₹1950 (or pro-rated)
-                ee_pf = round(min(earned_basic, 15000.0 * ratio) * 0.12, 2)
-                er_pf = ee_pf
-                er_epf_admin = round(min(earned_basic, 15000.0 * ratio) * 0.01, 2)
-            else:
-                # Actual basic * 12% (e.g. Arvind 18525 * 0.12 = 2223)
-                ee_pf = round(earned_basic * 0.12, 2)
-                er_pf = ee_pf
-                er_epf_admin = round(earned_basic * 0.01, 2)
+            pf_base = min(earned_basic, 25000.0)
+            ee_pf = round(pf_base * 0.12, 2)
+            er_pf = ee_pf
+            er_epf_admin = round(pf_base * 0.01, 2)
         else:
             ee_pf = 0.0
             er_pf = 0.0
             er_epf_admin = 0.0
 
-        # 2. ESIC (Threshold: Gross rate <= 21,000, EE = 0.75%, ER = 3.25%)
+        # 2. ESIC (EE = 0.75%, ER = 3.25% when ESI Applicable is checked)
         is_esi = bool(ssa.custom_esi_applicable)
         for_esic = 0.0
         ee_esi = 0.0
@@ -342,20 +353,21 @@ def execute(filters=None):
             ee_esi = round(for_esic * 0.0075, 2)
             er_esi = round(for_esic * 0.0325, 0)
 
-        # 3. Medical Insurance
-        med_ins = flt(ssa.custom_medical_insurance)
+        # 3. Medical Insurance, TDS & Salary Advance
+        emp_add = add_ded_map.get(emp.name, {})
+        med_ins = flt(ssa.custom_medical_insurance) + flt(emp_add.get("med_ins"))
 
-        # 4. LWF (Labour Welfare Fund: Employee ₹35, Employer ₹70)
+        # 4. LWF (Earned Gross * 0.2%, capped at ₹35; Employer = 2x Employee capped at ₹70)
         is_lwf = bool(ssa.custom_lwf_applicable)
-        if is_lwf and payable_days > 0:
-            ee_lwf = 35.0 if payable_days >= 15 else round(35.0 * ratio, 2)
-            er_lwf = 70.0
+        if is_lwf and earned_total > 0:
+            ee_lwf = round(min(earned_total * 0.002, 35.0), 2)
+            er_lwf = round(ee_lwf * 2.0, 2)
         else:
             ee_lwf = 0.0
             er_lwf = 0.0
 
-        tds = 0.0
-        advance = 0.0
+        tds = flt(emp_add.get("tds"))
+        advance = flt(emp_add.get("advance"))
 
         total_deductions = ee_pf + ee_esi + med_ins + ee_lwf + tds + advance
         net_pay = round(earned_total - total_deductions, 2)
