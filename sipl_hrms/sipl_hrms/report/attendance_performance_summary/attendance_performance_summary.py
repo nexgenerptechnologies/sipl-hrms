@@ -263,6 +263,7 @@ def execute(filters=None):
                 "start_time": "09:30", "end_time": "18:30", "grace_cutoff": "10:00", "gp_max_cutoff": "11:30"
             }
             shift_start_str = shift_info["start_time"]
+            late_cutoff_str = shift_info.get("late_cutoff") or "09:35"
             shift_end_str = shift_info["end_time"]
             grace_cutoff = shift_info["grace_cutoff"]
             gp_max_cutoff = shift_info["gp_max_cutoff"]
@@ -476,7 +477,7 @@ def execute(filters=None):
                         st_val = "A"
                         absent_count += 1
                     else:
-                        is_late_entry = (in_val > shift_start_str)
+                        is_late_entry = (in_val > late_cutoff_str)
 
                         if is_late_entry:
                             if in_val <= grace_cutoff:

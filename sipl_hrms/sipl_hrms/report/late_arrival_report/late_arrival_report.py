@@ -82,8 +82,9 @@ def execute(filters=None):
             continue
 
         shift_name = a.shift or emp.get("default_shift") or "General"
-        shift_info = shift_map.get(shift_name) or shift_map.get("General") or {"start_time": "09:30"}
+        shift_info = shift_map.get(shift_name) or shift_map.get("General") or {"start_time": "09:30", "late_cutoff": "09:35"}
         shift_start_str = shift_info["start_time"]
+        late_cutoff_str = shift_info.get("late_cutoff") or "09:35"
 
         raw_ck = raw_in_map.get((a.employee, d_str))
         actual_in_dt = a.get("custom_actual_in_time") or (raw_ck["time"] if raw_ck else None) or a.in_time
@@ -91,7 +92,7 @@ def execute(filters=None):
             continue
 
         actual_hhmm = str(actual_in_dt)[11:16]
-        if actual_hhmm <= shift_start_str:
+        if actual_hhmm <= late_cutoff_str:
             continue
 
         diff_secs = time_diff_in_seconds(f"{d_str} {actual_hhmm}:00", f"{d_str} {shift_start_str}:00")

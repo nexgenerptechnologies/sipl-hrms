@@ -47,6 +47,7 @@ def get_all_shift_details():
     shift_map = {}
     default_details = {
         "start_time": "09:30",
+        "late_cutoff": "09:35",
         "end_time": "18:30",
         "grace_cutoff": "10:00",
         "gp_max_cutoff": "11:30"
@@ -64,6 +65,7 @@ def get_all_shift_details():
             et = parse_time_str(et_raw, default="18:30")
             shift_map[s_name] = {
                 "start_time": st,
+                "late_cutoff": add_minutes_to_time_str(st, 5),
                 "end_time": et,
                 "grace_cutoff": add_minutes_to_time_str(st, 30),
                 "gp_max_cutoff": add_minutes_to_time_str(st, 120)

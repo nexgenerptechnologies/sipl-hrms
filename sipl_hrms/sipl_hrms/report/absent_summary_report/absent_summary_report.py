@@ -154,7 +154,7 @@ def execute(filters=None):
                 else:
                     is_half = False
                     gp_used_today = 0
-                    if in_val > shift_info["start_time"]:
+                    if in_val > (shift_info.get("late_cutoff") or "09:35"):
                         if in_val <= shift_info["grace_cutoff"]:
                             late_grace_used += 1
                             if late_grace_used > 2:
