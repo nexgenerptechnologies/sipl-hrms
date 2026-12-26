@@ -551,9 +551,9 @@ def execute(filters=None):
                             shift_end = datetime.strptime(f"{d_str} {shift_end_str}", "%Y-%m-%d %H:%M")
                             if out_dt > shift_end:
                                 extra_secs = (out_dt - shift_end).total_seconds()
-                                extra_h = round(extra_secs / 3600.0, 1)
-                                if extra_h >= 2.0:
-                                    cpl_hrs_int = int(round(extra_h))
+                                extra_mins = extra_secs / 60.0
+                                if extra_mins >= 115.0:
+                                    cpl_hrs_int = 2 if extra_mins < 150.0 else int(round(extra_secs / 3600.0))
                                     cpl_hrs_val = str(cpl_hrs_int)
                                     tot_cpl_hours += cpl_hrs_int
                                 else:
