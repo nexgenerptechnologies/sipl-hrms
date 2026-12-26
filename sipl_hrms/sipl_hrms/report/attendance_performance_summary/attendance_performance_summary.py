@@ -164,6 +164,21 @@ def execute(filters=None):
             ck_date = str(ck.time)[:10]
             checkin_map.setdefault((ck.employee, ck_date), []).append(ck)
 
+    import math
+    def calc_dist_km(lat, lon):
+        try:
+            f_lat = float(lat or 0.0)
+            f_lon = float(lon or 0.0)
+            if not f_lat or not f_lon:
+                return None
+            r = 6371.0
+            dlat = math.radians(f_lat - 28.4788)
+            dlon = math.radians(f_lon - 76.9882)
+            a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(28.4788)) * math.cos(math.radians(f_lat)) * math.sin(dlon / 2) ** 2
+            return round(2 * r * math.asin(math.sqrt(a)), 1)
+        except Exception:
+            return None
+
     def is_outside_company(addr, lat, lon):
         try:
             f_lat = float(lat or 0.0)
@@ -303,7 +318,8 @@ def execute(filters=None):
                             "addr": in_addr,
                             "outside": in_out_flag,
                             "lat": first_ck.latitude,
-                            "lon": first_ck.longitude
+                            "lon": first_ck.longitude,
+                            "dist_km": calc_dist_km(first_ck.latitude, first_ck.longitude) if in_out_flag else None
                         }
                     if len(day_cks) > 1 and has_out:
                         last_ck = day_cks[-1]
@@ -315,7 +331,8 @@ def execute(filters=None):
                             "addr": out_addr,
                             "outside": out_out_flag,
                             "lat": last_ck.latitude,
-                            "lon": last_ck.longitude
+                            "lon": last_ck.longitude,
+                            "dist_km": calc_dist_km(last_ck.latitude, last_ck.longitude) if out_out_flag else None
                         }
 
             # -------------------------------------------------------------

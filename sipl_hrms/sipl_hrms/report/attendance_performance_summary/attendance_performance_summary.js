@@ -65,16 +65,17 @@ frappe.query_reports["Attendance Performance Summary"] = {
             if (meta && value) {
                 const is_web = (meta.src === "W");
                 const addr = meta.addr || "";
+                const dist_txt = (meta.dist_km !== null && meta.dist_km !== undefined) ? `${meta.dist_km} km from Office` : "Outside Company";
                 const has_coords = (meta.lat && meta.lon);
                 const maps_url = has_coords ? `https://www.google.com/maps?q=${meta.lat},${meta.lon}` : "";
                 const pin = meta.outside
                     ? (maps_url
-                        ? ` <a href="${maps_url}" target="_blank" title="Click to open exact location in Google Maps: ${frappe.utils.escape_html(addr)}" style="text-decoration:none;">📍</a>`
-                        : ' <span title="Outside Company">📍</span>')
+                        ? ` <a href="${maps_url}" target="_blank" title="${dist_txt} | Click for Google Maps: ${frappe.utils.escape_html(addr)}" style="text-decoration:none;">📍</a>`
+                        : ` <span title="${dist_txt}">📍</span>`)
                     : "";
                 const badge = is_web ? ' <sup style="font-size:9px; color:#7b1fa2; font-weight:bold;">W</sup>' : "";
                 const color_style = is_web ? "color: #7b1fa2; font-weight: 600;" : "";
-                const title_attr = addr ? `${is_web ? "Web Punch" : "Biometric"} | ${frappe.utils.escape_html(addr)}` : (is_web ? "Web Punch" : "Biometric");
+                const title_attr = addr ? `${is_web ? "Web Punch" : "Biometric"} | ${meta.outside ? dist_txt + " | " : ""}${frappe.utils.escape_html(addr)}` : (is_web ? "Web Punch" : "Biometric");
                 value = `<span style="${color_style}" title="${title_attr}">${value}${badge}</span>${pin}`;
             }
         } else if (data.metric === "Status") {
