@@ -36,7 +36,7 @@ def execute(filters=None):
             "name", "employee_number", "employee_name", "custom_fathers_name",
             "date_of_joining", "date_of_birth", "cell_number", "pan_number",
             "custom_uan_number", "custom_esi_number", "bank_ac_no", "ifsc_code",
-            "department", "designation", "custom_overtime_applicable", "default_shift"
+            "department", "designation", "custom_overtime_applicable", "default_shift", "date_of_joining", "relieving_date"
         ]
     )
 
@@ -196,9 +196,14 @@ def execute(filters=None):
         gate_pass_used = 0
         late_grace_used = 0
 
+        doj = getdate(emp.date_of_joining) if emp.get("date_of_joining") else None
+        dor = getdate(emp.relieving_date) if emp.get("relieving_date") else None
+
         for d in range(1, total_days + 1):
             d_obj = getdate(f"{year}-{month:02d}-{d:02d}")
             if not eval_end_date or d_obj > eval_end_date:
+                continue
+            if (doj and d_obj < doj) or (dor and d_obj > dor):
                 continue
             d_str = str(d_obj)
             rec = att_map.get((emp.name, d_str))
@@ -244,7 +249,7 @@ def execute(filters=None):
                 else:
                     cl_count += (0.5 if is_half_day_leave else 1.0)
 
-                if is_half_day_leave and has_in and has_out:
+                if is_half_day_leave and has_in and has_out and float(rec.working_hours or 0.0) >= 3.5:
                     p_count += 0.5
             elif has_in != has_out:
                 if is_sun or h_code == "W/O": wo_count += 1

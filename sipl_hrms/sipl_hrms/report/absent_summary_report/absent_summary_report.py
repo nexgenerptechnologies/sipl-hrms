@@ -36,7 +36,7 @@ def execute(filters=None):
     employees = frappe.get_all(
         "Employee",
         filters=emp_filters,
-        fields=["name", "employee_number", "employee_name", "department", "default_shift"]
+        fields=["name", "employee_number", "employee_name", "department", "default_shift", "date_of_joining", "relieving_date"]
     )
     employees.sort(key=lambda e: (int(re.findall(r'\d+', e.get("employee_number") or "")[0]) if re.findall(r'\d+', e.get("employee_number") or "") else 999999, e.get("name") or ""))
 
@@ -112,7 +112,12 @@ def execute(filters=None):
         gate_pass_used = 0
         late_grace_used = 0
 
+        doj = getdate(emp.date_of_joining) if emp.get("date_of_joining") else None
+        dor = getdate(emp.relieving_date) if emp.get("relieving_date") else None
+
         for d in dates:
+            if (doj and d < doj) or (dor and d > dor):
+                continue
             d_str = str(d)
             rec = att_map.get((emp.name, d_str))
             la_rec = leave_app_map.get((emp.name, d_str))

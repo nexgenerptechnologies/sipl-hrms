@@ -95,7 +95,7 @@ def execute(filters=None):
     employees = frappe.get_all(
         "Employee",
         filters=emp_filters,
-        fields=["name", "employee_name", "employee_number", "custom_overtime_applicable", "default_shift"]
+        fields=["name", "employee_name", "employee_number", "custom_overtime_applicable", "default_shift", "date_of_joining", "relieving_date"]
     )
 
     # Order according to Employee Number (natural sort)
@@ -267,8 +267,22 @@ def execute(filters=None):
         gate_pass_used = 0
         late_grace_used = 0
 
+        doj = getdate(emp.date_of_joining) if emp.get("date_of_joining") else None
+        dor = getdate(emp.relieving_date) if emp.get("relieving_date") else None
+
         for d in dates:
             d_str = str(d)
+            if (doj and d < doj) or (dor and d > dor):
+                row_in[d_str] = ""
+                row_out[d_str] = ""
+                row_status[d_str] = ""
+                row_thrs[d_str] = ""
+                row_late[d_str] = ""
+                row_gp[d_str] = ""
+                row_ot[d_str] = ""
+                row_cpl_hrs[d_str] = ""
+                row_cpl[d_str] = ""
+                continue
             rec = att_map.get((emp_id, d_str))
             la_rec = leave_app_map.get((emp_id, d_str))
 
@@ -356,13 +370,15 @@ def execute(filters=None):
 
             is_first_half = bool(is_half_day_leave and half_day_session and "First" in half_day_session)
             is_second_half = bool(is_half_day_leave and half_day_session and "Second" in half_day_session)
+            worked_other_half = bool(has_in and has_out and float(rec.working_hours or 0.0) >= 3.5)
 
             def fmt_half(code, fallback):
+                other = "P" if worked_other_half else "A"
                 if is_first_half:
-                    return f"{code}/P"
+                    return f"{code}/{other}"
                 if is_second_half:
-                    return f"P/{code}"
-                return fallback
+                    return f"{other}/{code}"
+                return fallback if worked_other_half else f"{fallback}/A"
 
             if leave_type_str:
                 if "CASUAL" in leave_type_str or "CL" in leave_type_str:
@@ -382,11 +398,14 @@ def execute(filters=None):
                 else:
                     st_val = "L"
 
-                if is_half_day_leave and has_in and has_out:
-                    wh = float(rec.working_hours or 0.0)
-                    tot_work_hours += wh
-                    thrs_val = str(round(wh, 1)) if wh > 0 else ""
-                    p_count += 0.5
+                if is_half_day_leave:
+                    if worked_other_half:
+                        wh = float(rec.working_hours or 0.0)
+                        tot_work_hours += wh
+                        thrs_val = str(round(wh, 1)) if wh > 0 else ""
+                        p_count += 0.5
+                    else:
+                        absent_count += 0.5
 
             # -------------------------------------------------------------
             # 2. MISSING PUNCH LOGIC (Items 12 & 13)

@@ -79,7 +79,7 @@ def execute(filters=None):
         filters=emp_filters,
         fields=[
             "name", "employee_name", "employee_number", "custom_fathers_name",
-            "department", "designation", "custom_overtime_applicable", "default_shift"
+            "department", "designation", "custom_overtime_applicable", "default_shift", "date_of_joining", "relieving_date"
         ]
     )
 
@@ -224,8 +224,15 @@ def execute(filters=None):
                 cur = getdate(add_days(cur, 1))
             return cur
 
+        doj = getdate(emp.date_of_joining) if emp.get("date_of_joining") else None
+        dor = getdate(emp.relieving_date) if emp.get("relieving_date") else None
+
         for day in range(1, total_days + 1):
             d_str = f"{year}-{month:02d}-{day:02d}"
+            d_obj_reg = getdate(d_str)
+            if (doj and d_obj_reg < doj) or (dor and d_obj_reg > dor):
+                row[f"day_{day}"] = ""
+                continue
             att = att_map.get((emp.name, d_str))
             cell_code = ""
             is_sunday = (calendar.weekday(year, month, day) == 6)
